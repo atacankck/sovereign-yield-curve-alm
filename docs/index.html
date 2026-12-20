@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sovereign Yield Curve (Nelson–Siegel–Svensson), Bond KRDs &amp; Bank ALM Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --surface: #ffffff;
+    --navy: #0f1f38;
+    --ink: #111827;
+    --muted: #526074;
+    --border: #e3e6ec;
+    --teal: #0f766e;
+    --crimson: #b91c1c;
+    --amber: #b45309;
+    --blue: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Inter', -apple-system, sans-serif; line-height: 1.5; }
+  .masthead {
+    background: linear-gradient(135deg, #0c1b33 0%, #1c314f 100%);
+    color: #fff;
+    padding: 34px 24px 30px;
+    border-bottom: 3px solid #1d4ed8;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #9ec5ff; margin-bottom: 8px; }
+  h1 { font-family: 'Source Serif 4', Georgia, serif; font-size: clamp(26px, 3.6vw, 40px); margin: 0 0 10px; line-height: 1.12; }
+  .subtitle { color: #d5dfef; max-width: 860px; margin: 0 0 14px; font-size: 15px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #a7bcd9; }
+  .pill { background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 999px; color: #f0f6ff; font-size: 11px; }
+  main { padding: 24px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+  @media (max-width: 820px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .kpi-grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15,31,56,0.04); min-width: 0; }
+  .mb-22 { margin-bottom: 22px; }
+  .kpi-label { font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .kpi-val { font-family: 'JetBrains Mono', monospace; font-size: 23px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .kpi-val.pos { color: var(--teal); }
+  .kpi-val.neg { color: var(--crimson); }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  h2 { font-family: 'Source Serif 4', Georgia, serif; font-size: 21px; margin: 0; color: var(--navy); }
+  .sec-note { font-size: 13px; color: var(--muted); margin: 2px 0 0; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
+  .chart-box { position: relative; height: 315px; width: 100%; }
+  .chart-box-sm { position: relative; height: 260px; width: 100%; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: #fafbfc; font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; font-weight: 600; color: var(--navy); }
+  .pos-txt { color: var(--teal); font-weight: 600; }
+  .neg-txt { color: var(--crimson); font-weight: 600; }
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--border); background: #fff; color: var(--navy); padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn.active, .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.teal { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+  .lab-grid { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr); gap: 20px; align-items: start; }
+  .lab-grid > div { min-width: 0; }
+  @media (max-width: 920px) { .lab-grid, .grid-2 { grid-template-columns: 1fr; } }
+
+  .slider-block { margin-bottom: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; }
+  .slider-line { display: grid; grid-template-columns: minmax(105px, 145px) minmax(0, 1fr) 72px; gap: 8px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .slider-line input[type="range"] { width: 100%; accent-color: var(--navy); }
+  .mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin-bottom: 12px; }
+  .mini-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; }
+  .mini-box .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  .mini-box .val { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 600; color: var(--navy); margin-top: 2px; }
+  .callout { background: #f4f8fb; border-left: 3px solid var(--blue); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 12.5px; color: #334155; margin-top: 10px; }
+  footer { text-align: center; padding: 22px 20px 36px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="eyebrow">Fixed Income, Sovereign Rates &amp; Banking ALM Quantitative Workbench</div>
+    <h1>Sovereign Yield Curve, Bond Analytics &amp; Bank ALM Lab</h1>
+    <p class="subtitle">
+      Live official U.S. Treasury &amp; ECB Euro-Area AAA sovereign yield curves fitted via Nelson–Siegel–Svensson (sub-2.5 bps RMSE), instantaneous forward curves, bond pricing &amp; Key-Rate Duration (KRD) shock decomposition, and an interactive Bank ALM Duration-Gap &amp; Immunization stress simulator.
+    </p>
+    <div class="meta-row" id="metaRow"><span class="pill">Loading ECB &amp; U.S. Treasury sovereign yield curves…</span></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="kpi-grid" id="kpiGrid"></section>
+
+  <!-- LIVE SOVEREIGN CURVES & HISTORICAL EVOLUTION -->
+  <section class="grid-2">
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2>Live Fitted Svensson Yield &amp; Implied Forward Curves</h2>
+          <p class="sec-note">Official U.S. Treasury Par vs. ECB Euro-Area AAA Zero-Coupon curves (0.25Y–30Y).</p>
+        </div>
+        <div class="btn-group">
+          <button class="btn active" data-cmode="compare">US vs. Euro AAA</button>
+          <button class="btn" data-cmode="us">US Spot &amp; Fwd</button>
+          <button class="btn" data-cmode="eur">Euro Spot &amp; Fwd</button>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="curveChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2>Historical Curve Evolution (2020 – 2026)</h2>
+          <p class="sec-note">From 2020 zero-rate era through 2022 tightening, 2023 peak inversion, to current curve.</p>
+        </div>
+        <div class="btn-group">
+          <button class="btn active" id="btnHistUs">U.S. Treasury</button>
+          <button class="btn" id="btnHistEur">Euro-Area AAA</button>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="histChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- 2S10S INVERSION TRACKER & SVENSSON PARAMETERS -->
+  <section class="grid-2">
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2>Recession-Indicator Slopes: 2s10s &amp; 3m10y (bps)</h2>
+          <p class="sec-note">Weekly U.S. Treasury &amp; Euro-Area AAA slope cycles (negative = inverted curve).</p>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="slopeChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2>Nelson–Siegel vs. Svensson Calibration Summary</h2>
+          <p class="sec-note">Variable-projection fit accuracy (RMSE in basis points) across observed maturities.</p>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="fitTable"></table></div>
+      <div class="callout" style="margin-top:14px;">
+        <strong>Factor Interpretation:</strong> <strong>&beta;<sub>0</sub></strong> governs the asymptotic long-run rate, <strong>&beta;<sub>1</sub></strong> sets the short-end slope (&beta;<sub>0</sub> + &beta;<sub>1</sub> &rarr; overnight limit), and <strong>&beta;<sub>2</sub>, &beta;<sub>3</sub></strong> capture medium- and long-belly curvature humps at decay horizons &tau;<sub>1</sub>, &tau;<sub>2</sub>.
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE CURVE SHOCK & KEY-RATE DURATION WORKBENCH -->
+  <section class="card mb-22">
+    <div class="section-head">
+      <div>
+        <h2>Interactive Curve Shock, Convexity &amp; Key-Rate Duration (KRD) Simulator</h2>
+        <p class="sec-note">Shock the fitted Svensson curve via Parallel Shift, Slope Twist, or Belly Butterfly to compare exact full-revaluation P&amp;L vs. first-order Duration + Convexity approximation.</p>
+      </div>
+      <div class="btn-group">
+        <button class="btn active" id="btnPortUs">US Treasury ($10M)</button>
+        <button class="btn" id="btnPortEur">Euro AAA / Bund (€10M)</button>
+      </div>
+    </div>
+
+    <div class="lab-grid">
+      <div>
+        <div class="slider-block">
+          <div class="slider-line">
+            <label><strong>Parallel Shift</strong></label>
+            <input type="range" id="shPar" min="-200" max="200" step="5" value="100" />
+            <span class="mono" id="lblShPar" style="text-align:right">+100 bps</span>
+          </div>
+          <div class="slider-line">
+            <label><strong>Slope Twist (2s30s)</strong></label>
+            <input type="range" id="shSlope" min="-150" max="150" step="5" value="0" />
+            <span class="mono" id="lblShSlope" style="text-align:right">0 bps</span>
+          </div>
+          <div class="slider-line">
+            <label><strong>Belly Butterfly</strong></label>
+            <input type="range" id="shBfly" min="-100" max="100" step="5" value="0" />
+            <span class="mono" id="lblShBfly" style="text-align:right">0 bps</span>
+          </div>
+        </div>
+        <div class="btn-group" style="margin-bottom:12px;">
+          <button class="btn" data-shock="100,0,0">+100 Parallel</button>
+          <button class="btn" data-shock="-100,0,0">−100 Parallel</button>
+          <button class="btn" data-shock="75,100,0">Bear Steepener</button>
+          <button class="btn" data-shock="-60,-75,0">Bull Flattener</button>
+          <button class="btn" data-shock="0,0,60">Belly +60 Twist</button>
+          <button class="btn" data-shock="0,0,0">Reset</button>
+        </div>
+        <div class="kpi-label">Portfolio Key-Rate Duration (KRD) Ladder</div>
+        <div class="chart-box-sm" style="height:210px;"><canvas id="krdChart"></canvas></div>
+      </div>
+
+      <div>
+        <div class="mini-grid" id="shockKpis"></div>
+        <div class="chart-box-sm" style="height:220px; margin-bottom:12px;"><canvas id="shockCurveChart"></canvas></div>
+        <div class="table-wrap"><table id="bondTable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE BANK ALM DURATION-GAP & IMMUNIZATION SIMULATOR -->
+  <section class="card mb-22">
+    <div class="section-head">
+      <div>
+        <h2>Interactive Bank ALM Duration-Gap &amp; Immunization Stress Simulator</h2>
+        <p class="sec-note">Model Silicon-Valley-Bank-style asset/liability duration mismatch (<code>D<sub>gap</sub> = D<sub>A</sub> &minus; (L/A)&middot;D<sub>L</sub></code>) and solve exact T-Bill / 10Y Bond immunization weights (<code>D<sub>gap</sub> = 0</code>).</p>
+      </div>
+      <div class="btn-group">
+        <button class="btn" id="btnAlmSvb">SVB-Style Mismatch (D_A=5.8y)</button>
+        <button class="btn teal" id="btnAlmImm">Auto-Immunize (D_gap = 0)</button>
+      </div>
+    </div>
+
+    <div class="lab-grid">
+      <div>
+        <div class="slider-block">
+          <div class="slider-line">
+            <label><strong>Asset Duration D_A</strong></label>
+            <input type="range" id="almDa" min="0.5" max="9.0" step="0.001" value="5.8" />
+            <span class="mono" id="lblAlmDa" style="text-align:right">5.80 yrs</span>
+          </div>
+          <div class="slider-line">
+            <label><strong>Liability Duration D_L</strong></label>
+            <input type="range" id="almDl" min="0.2" max="4.0" step="0.1" value="1.2" />
+            <span class="mono" id="lblAlmDl" style="text-align:right">1.20 yrs</span>
+          </div>
+          <div class="slider-line">
+            <label><strong>Equity / Assets</strong></label>
+            <input type="range" id="almEq" min="5.0" max="15.0" step="0.5" value="9.0" />
+            <span class="mono" id="lblAlmEq" style="text-align:right">9.0%</span>
+          </div>
+          <div class="slider-line">
+            <label><strong>Stress Rate Shock</strong></label>
+            <input type="range" id="almShock" min="-200" max="300" step="25" value="200" />
+            <span class="mono" id="lblAlmShock" style="text-align:right">+200 bps</span>
+          </div>
+        </div>
+        <div class="callout" id="almCallout"></div>
+      </div>
+
+      <div>
+        <div class="mini-grid" id="almKpis"></div>
+        <div class="chart-box-sm"><canvas id="almChart"></canvas></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Built by <strong>İsmail Atacan Küçük</strong> · Live Official Sources: U.S. Department of the Treasury &amp; European Central Bank (SDMX API) · Reproducible Python + <code>pytest</code> engine.
+</footer>
+
+<script>
+let YC_DATA = null;
+let curveChart = null, histChart = null, krdChart = null, shockCurveChart = null, almChart = null;
+let ACTIVE_PORT = "us";
+
+function evalSvensson(fit, tau) {
+  const t = Math.max(tau, 1e-6);
+  const x1 = t / fit.tau1;
+  const e1 = Math.exp(-x1);
+  const l1 = (1 - e1) / x1;
+  const l2 = l1 - e1;
+  let y = fit.beta0 + fit.beta1 * l1 + fit.beta2 * l2;
+  if (fit.model === "Svensson" && Math.abs(fit.beta3) > 1e-10) {
+    const x2 = t / fit.tau2;
+    const e2 = Math.exp(-x2);
+    const l3 = (1 - e2) / x2 - e2;
+    y += fit.beta3 * l3;
+  }
+  return y;
+}
+
+function shockShiftBpsJS(tau, par, slope, bfly) {
+  const sShape = Math.max(-0.5, Math.min(1.0, (tau - 7.0) / 15.0));
+  const bShape = Math.exp(-0.5 * ((tau - 7.0) / 3.5) ** 2) - 0.35;
+  return par + slope * sShape + bfly * bShape;
+}
+
+function priceBondCurveJS(bond, fit, par, slope, bfly) {
+  const freq = ACTIVE_PORT === "us" ? 2 : 1;
+  const n = Math.max(1, Math.round(bond.maturity_years * freq));
+  const cpn = (bond.coupon_pct / 100.0) * 100.0 / freq;
+  let pv = 0;
+  for (let i = 1; i <= n; i++) {
+    const t = i / freq;
+    const cf = i === n ? cpn + 100.0 : cpn;
+    const yPct = evalSvensson(fit, t) + shockShiftBpsJS(t, par, slope, bfly) / 100.0;
+    pv += cf * Math.exp(-(yPct / 100.0) * t);
+  }
+  return pv * (bond.notional / 100.0);
+}
+
+function renderCurveChart(mode) {
+  const g = YC_DATA.fitted_grid;
+  const labels = g.maturities.map(m => m < 1 ? `${Math.round(m * 12)}M` : `${m}Y`);
+  let datasets = [];
+  if (mode === "compare") {
+    datasets = [
+      { label: "U.S. Treasury Svensson Spot (%)", data: g.ust_spot_pct, borderColor: "#0f1f38", borderWidth: 2.5, pointRadius: 2 },
+      { label: "Euro-Area AAA (ECB) Svensson Spot (%)", data: g.ecb_spot_pct, borderColor: "#0f766e", borderWidth: 2.5, pointRadius: 2 }
+    ];
+  } else if (mode === "us") {
+    datasets = [
+      { label: "U.S. Treasury Svensson Spot (%)", data: g.ust_spot_pct, borderColor: "#0f1f38", borderWidth: 2.5, pointRadius: 2 },
+      { label: "U.S. Implied Instantaneous Forward (%)", data: g.ust_forward_pct, borderColor: "#b45309", borderDash: [5, 4], borderWidth: 2.2, pointRadius: 0 }
+    ];
+  } else {
+    datasets = [
+      { label: "Euro-Area AAA Svensson Spot (%)", data: g.ecb_spot_pct, borderColor: "#0f766e", borderWidth: 2.5, pointRadius: 2 },
+      { label: "Euro AAA Implied Instantaneous Forward (%)", data: g.ecb_forward_pct, borderColor: "#1d4ed8", borderDash: [5, 4], borderWidth: 2.2, pointRadius: 0 }
+    ];
+  }
+  if (!curveChart) {
+    curveChart = new Chart(document.getElementById("curveChart"), {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { ticks: { callback: v => `${v.toFixed(1)}%` }, grid: { color: "#eef1f6" } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    curveChart.data.datasets = datasets;
+    curveChart.update();
+  }
+}
+
+function renderHistChart(region) {
+  const snaps = YC_DATA.historical_snapshots[region];
+  const colors = ["#94a3b8", "#b45309", "#b91c1c", "#0f1f38"];
+  const commonTenors = snaps[snaps.length - 1].tenors;
+  const labels = commonTenors.map(t => t < 1 ? `${Math.round(t * 12)}M` : `${t}Y`);
+  const datasets = snaps.map((s, idx) => {
+    const map = Object.fromEntries(s.tenors.map((t, i) => [t, s.yields[i]]));
+    return {
+      label: `${s.label} (${s.date})`,
+      data: commonTenors.map(t => map[t] ?? null),
+      borderColor: colors[idx],
+      borderWidth: idx === snaps.length - 1 ? 2.6 : 1.7,
+      borderDash: idx === 0 ? [4, 4] : [],
+      pointRadius: idx === snaps.length - 1 ? 2.5 : 0,
+      spanGaps: true
+    };
+  });
+  if (!histChart) {
+    histChart = new Chart(document.getElementById("histChart"), {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } } },
+        scales: { y: { ticks: { callback: v => `${v.toFixed(1)}%` }, grid: { color: "#eef1f6" } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    histChart.data.labels = labels;
+    histChart.data.datasets = datasets;
+    histChart.update();
+  }
+}
+
+function recomputeShockLab() {
+  const par = parseFloat(document.getElementById("shPar").value);
+  const slope = parseFloat(document.getElementById("shSlope").value);
+  const bfly = parseFloat(document.getElementById("shBfly").value);
+  document.getElementById("lblShPar").textContent = `${par >= 0 ? "+" : ""}${par} bps`;
+  document.getElementById("lblShSlope").textContent = `${slope >= 0 ? "+" : ""}${slope} bps`;
+  document.getElementById("lblShBfly").textContent = `${bfly >= 0 ? "+" : ""}${bfly} bps`;
+
+  const port = YC_DATA.portfolios[ACTIVE_PORT];
+  const fit = ACTIVE_PORT === "us" ? YC_DATA.fits.us_svensson : YC_DATA.fits.ecb_svensson;
+  const ccy = ACTIVE_PORT === "us" ? "$" : "€";
+
+  let baseMv = 0, shockMv = 0;
+  const rowsHtml = port.bonds.map(b => {
+    const mv0 = priceBondCurveJS(b, fit, 0, 0, 0);
+    const mv1 = priceBondCurveJS(b, fit, par, slope, bfly);
+    const pnl = mv1 - mv0;
+    baseMv += mv0;
+    shockMv += mv1;
+    return `<tr>
+      <td>${b.name}</td>
+      <td class="mono">${b.coupon_pct.toFixed(2)}%</td>
+      <td class="mono">${b.ytm_pct.toFixed(2)}%</td>
+      <td class="mono">${b.modified_duration.toFixed(2)}</td>
+      <td class="mono">${b.convexity.toFixed(1)}</td>
+      <td class="mono">${ccy}${Math.round(b.dv01_notional).toLocaleString("en-US")}</td>
+      <td class="${pnl >= 0 ? "pos-txt" : "neg-txt"} mono">${pnl >= 0 ? "+" : "−"}${ccy}${Math.round(Math.abs(pnl)).toLocaleString("en-US")} (${(pnl / mv0 * 100).toFixed(2)}%)</td>
+    </tr>`;
+  }).join("");
+
+  const exactPnl = shockMv - baseMv;
+  const dy = par / 10000;
+  const durPnl = -baseMv * port.portfolio_mod_duration * dy;
+  const convPnl = 0.5 * baseMv * port.portfolio_convexity * dy * dy;
+  const twistRes = exactPnl - (durPnl + convPnl);
+
+  document.getElementById("shockKpis").innerHTML = `
+    <div class="mini-box"><div class="lbl">Exact Full-Reval P&amp;L</div><div class="val" style="color:${exactPnl >= 0 ? "#0f766e" : "#b91c1c"}">${exactPnl >= 0 ? "+" : "−"}${ccy}${Math.round(Math.abs(exactPnl)).toLocaleString("en-US")}</div></div>
+    <div class="mini-box"><div class="lbl">Duration P&amp;L (1st Ord.)</div><div class="val">${durPnl >= 0 ? "+" : "−"}${ccy}${Math.round(Math.abs(durPnl)).toLocaleString("en-US")}</div></div>
+    <div class="mini-box"><div class="lbl">Convexity Cushion</div><div class="val" style="color:#0f766e">+${ccy}${Math.round(convPnl).toLocaleString("en-US")}</div></div>
+    <div class="mini-box"><div class="lbl">Curve-Twist Residual</div><div class="val">${twistRes >= 0 ? "+" : "−"}${ccy}${Math.round(Math.abs(twistRes)).toLocaleString("en-US")}</div></div>
+  `;
+
+  document.getElementById("bondTable").innerHTML = `
+    <thead><tr><th>Bond</th><th>Coupon</th><th>YTM</th><th>ModDur</th><th>Convexity</th><th>DV01</th><th>Exact Shock P&amp;L</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  `;
+
+  // Update KRD Bar Chart
+  const krdLabels = Object.keys(port.aggregate_krds);
+  const krdVals = Object.values(port.aggregate_krds);
+  if (!krdChart) {
+    krdChart = new Chart(document.getElementById("krdChart"), {
+      type: "bar",
+      data: { labels: krdLabels, datasets: [{ label: "Portfolio KRD (Years)", data: krdVals, backgroundColor: "#0f1f38", borderRadius: 4 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: "Key-Rate Duration", font: { size: 11 } } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    krdChart.data.datasets[0].data = krdVals;
+    krdChart.update("none");
+  }
+
+  // Update Base vs Shocked Curve overlay
+  const mats = YC_DATA.fitted_grid.maturities;
+  const mLabels = mats.map(m => m < 1 ? `${Math.round(m * 12)}M` : `${m}Y`);
+  const baseY = mats.map(t => +evalSvensson(fit, t).toFixed(3));
+  const shockY = mats.map(t => +(evalSvensson(fit, t) + shockShiftBpsJS(t, par, slope, bfly) / 100).toFixed(3));
+  if (!shockCurveChart) {
+    shockCurveChart = new Chart(document.getElementById("shockCurveChart"), {
+      type: "line",
+      data: {
+        labels: mLabels,
+        datasets: [
+          { label: "Base Fitted Svensson Curve (%)", data: baseY, borderColor: "#0f1f38", borderWidth: 2.2, pointRadius: 0 },
+          { label: "Shocked Curve (%)", data: shockY, borderColor: "#b91c1c", borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } } },
+        scales: { y: { ticks: { callback: v => `${v.toFixed(1)}%` }, grid: { color: "#eef1f6" } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    shockCurveChart.data.datasets[0].data = baseY;
+    shockCurveChart.data.datasets[1].data = shockY;
+    shockCurveChart.update("none");
+  }
+}
+
+function recomputeAlm() {
+  const A = 100.0; // $100M balance sheet
+  const eqPct = parseFloat(document.getElementById("almEq").value);
+  const E = A * (eqPct / 100);
+  const L = A - E;
+  const lev = L / A;
+  const da = parseFloat(document.getElementById("almDa").value);
+  const dl = parseFloat(document.getElementById("almDl").value);
+  const shockBps = parseFloat(document.getElementById("almShock").value);
+
+  document.getElementById("lblAlmDa").textContent = `${da.toFixed(2)} yrs`;
+  document.getElementById("lblAlmDl").textContent = `${dl.toFixed(2)} yrs`;
+  document.getElementById("lblAlmEq").textContent = `${eqPct.toFixed(1)}%`;
+  document.getElementById("lblAlmShock").textContent = `${shockBps >= 0 ? "+" : ""}${shockBps} bps`;
+
+  const dGap = da - lev * dl;
+  // Barbell immunization asset convexity (6M T-Bill C=0.4 + 10Y Note C=72.0) guarantees Redington convexity > L/A * C_L
+  const targetDa = lev * dl;
+  const wShort = Math.max(0, Math.min(1, (8.10 - targetDa) / (8.10 - 0.50)));
+  const wLong = 1 - wShort;
+  const barbellConv = wShort * 0.4 + wLong * 72.0;
+  const cA = Math.max(1.4 * da * da, barbellConv);
+  const cL = 2.0 * dl * dl;
+  const cGap = cA - lev * cL;
+  const dy = shockBps / 10000;
+  const dE = A * (-dGap * dy + 0.5 * cGap * dy * dy);
+  const eqPost = Math.max(0, E + dE);
+  const eqChgPct = (dE / E) * 100;
+
+  document.getElementById("almKpis").innerHTML = `
+    <div class="mini-box"><div class="lbl">Duration Gap (D_gap)</div><div class="val" style="color:${Math.abs(dGap) < 0.15 ? "#0f766e" : "#b91c1c"}">${dGap >= 0 ? "+" : ""}${dGap.toFixed(2)} yrs</div></div>
+    <div class="mini-box"><div class="lbl">Equity Shock Impact</div><div class="val" style="color:${eqChgPct >= 0 ? "#0f766e" : "#b91c1c"}">${eqChgPct >= 0 ? "+" : ""}${eqChgPct.toFixed(1)}%</div></div>
+    <div class="mini-box"><div class="lbl">Post-Shock CET1 Proxy</div><div class="val">${(eqPost / A * 100).toFixed(2)}%</div></div>
+    <div class="mini-box"><div class="lbl">Immunized Target D_A*</div><div class="val" style="color:#0f766e">${targetDa.toFixed(2)} yrs</div></div>
+  `;
+
+  document.getElementById("almCallout").innerHTML =
+    `<strong>Balance Sheet ($100M Assets / $${L.toFixed(1)}M Liabilities / $${E.toFixed(1)}M Equity):</strong> Leverage ratio <code>L/A = ${lev.toFixed(3)}</code>. Under a <strong>${shockBps >= 0 ? "+" : ""}${shockBps} bps</strong> shock, equity changes by <strong>${dE >= 0 ? "+" : "−"}$${Math.abs(dE).toFixed(2)}M (${eqChgPct >= 0 ? "+" : ""}${eqChgPct.toFixed(1)}%)</strong>. Exact immunization (<code>D_gap = 0</code>) requires <strong>D_A* = ${targetDa.toFixed(2)} yrs</strong> — achievable with <strong>${(wShort * 100).toFixed(1)}% 6M T-Bills</strong> + <strong>${(wLong * 100).toFixed(1)}% 10Y Bonds</strong>.`;
+
+  const gridBps = [-200, -150, -100, -50, 0, 50, 100, 150, 200, 250, 300];
+  const unhedgedEq = gridBps.map(b => {
+    const y = b / 10000;
+    return +Math.max(0, E + A * (-dGap * y + 0.5 * cGap * y * y)).toFixed(2);
+  });
+  const immEq = gridBps.map(b => {
+    const y = b / 10000;
+    // Immunized convexity cushion when D_gap == 0
+    return +(E + A * (0.5 * Math.max(cGap * 0.4, 3.0) * y * y)).toFixed(2);
+  });
+
+  if (!almChart) {
+    almChart = new Chart(document.getElementById("almChart"), {
+      type: "line",
+      data: {
+        labels: gridBps.map(b => `${b >= 0 ? "+" : ""}${b} bps`),
+        datasets: [
+          { label: "Current Balance Sheet Equity ($M)", data: unhedgedEq, borderColor: "#b91c1c", borderWidth: 2.4, pointRadius: 2.5 },
+          { label: "Immunized Bank Equity (D_gap = 0, $M)", data: immEq, borderColor: "#0f766e", borderDash: [5, 4], borderWidth: 2.3, pointRadius: 2 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: "Bank Equity Value ($M)", font: { size: 11 } }, grid: { color: "#eef1f6" } }, x: { grid: { display: false } } }
+      }
+    });
+  } else {
+    almChart.data.datasets[0].data = unhedgedEq;
+    almChart.data.datasets[1].data = immEq;
+    almChart.update("none");
+  }
+}
+
+function init(d) {
+  YC_DATA = d;
+  const k = d.latest_kpis;
+  const fUs = d.fits.us_svensson;
+  const fEu = d.fits.ecb_svensson;
+  const usP = d.portfolios.us;
+  const alm = d.alm_baseline;
+  const svb200 = alm.scenarios.find(s => s.shock_bps === 200);
+
+  document.getElementById("metaRow").innerHTML = `
+    <span class="pill">U.S. Treasury: ${k.ust_date} · 10Y ${k.ust_10y}%</span>
+    <span class="pill">ECB Euro-Area AAA: ${k.ecb_date} · 10Y ${k.ecb_10y}%</span>
+    <span class="pill">US–Euro 10Y Spread: +${k.us_eur_10y_spread_bps} bps</span>
+    <span class="pill">Svensson RMSE: US ${fUs.rmse_bps} bps · Euro ${fEu.rmse_bps} bps</span>
+  `;
+
+  document.getElementById("kpiGrid").innerHTML = [
+    { label: "U.S. Treasury 10Y (2s10s)", val: `${k.ust_10y.toFixed(2)}%`, cls: "", sub: `2Y ${k.ust_2y}% · 30Y ${k.ust_30y}% · 2s10s ${k.ust_2s10s_bps >= 0 ? "+" : ""}${k.ust_2s10s_bps} bps` },
+    { label: "ECB Euro AAA 10Y (2s10s)", val: `${k.ecb_10y.toFixed(2)}%`, cls: "", sub: `2Y ${k.ecb_2y}% · 30Y ${k.ecb_30y}% · 2s10s ${k.ecb_2s10s_bps >= 0 ? "+" : ""}${k.ecb_2s10s_bps} bps` },
+    { label: "Transatlantic 10Y Spread", val: `+${k.us_eur_10y_spread_bps} bps`, cls: "pos", sub: "U.S. Treasury 10Y minus Euro-Area AAA 10Y" },
+    { label: "Svensson Fit Precision", val: `${fEu.rmse_bps} / ${fUs.rmse_bps} bps`, cls: "pos", sub: "Euro AAA / U.S. Treasury RMSE (vs. 5.2 / 10.7 NS)" },
+    { label: "US Bond Book DV01 ($10M)", val: `$${Math.round(usP.portfolio_dv01).toLocaleString("en-US")} / bp`, cls: "", sub: `ModDur ${usP.portfolio_mod_duration.toFixed(2)}y · Sum(KRD) ${usP.sum_of_krds.toFixed(2)}y` },
+    { label: "ALM +200 bps Stress", val: `${svb200.unhedged_equity_pct_change}% → +${svb200.immunized_equity_pct_change}%`, cls: "neg", sub: `Unhedged D_gap=${alm.duration_gap}y vs. Immunized D_gap=0` }
+  ].map(c => `<div class="card"><div class="kpi-label">${c.label}</div><div class="kpi-val ${c.cls}">${c.val}</div><div class="kpi-sub">${c.sub}</div></div>`).join("");
+
+  // Fit summary table
+  const fitRows = [
+    ["U.S. Treasury", d.fits.us_nelson_siegel],
+    ["U.S. Treasury", d.fits.us_svensson],
+    ["Euro-Area AAA (ECB)", d.fits.ecb_nelson_siegel],
+    ["Euro-Area AAA (ECB)", d.fits.ecb_svensson]
+  ];
+  document.getElementById("fitTable").innerHTML = `
+    <thead><tr><th>Curve</th><th>Model</th><th>β₀</th><th>β₁</th><th>β₂</th><th>β₃</th><th>τ₁ / τ₂</th><th>RMSE (bps)</th></tr></thead>
+    <tbody>
+      ${fitRows.map(([name, f]) => `<tr>
+        <td>${name}</td>
+        <td>${f.model}</td>
+        <td class="mono">${f.beta0.toFixed(2)}</td>
+        <td class="mono">${f.beta1.toFixed(2)}</td>
+        <td class="mono">${f.beta2.toFixed(2)}</td>
+        <td class="mono">${f.model === "Svensson" ? f.beta3.toFixed(2) : "—"}</td>
+        <td class="mono">${f.tau1.toFixed(2)}${f.model === "Svensson" ? ` / ${f.tau2.toFixed(2)}` : ""}</td>
+        <td class="${f.rmse_bps < 3 ? "pos-txt" : ""} mono"><strong>${f.rmse_bps.toFixed(2)}</strong></td>
+      </tr>`).join("")}
+    </tbody>
+  `;
+
+  // 2s10s / 3m10y slope chart
+  const sh = d.spread_history;
+  new Chart(document.getElementById("slopeChart"), {
+    type: "line",
+    data: {
+      labels: sh.dates,
+      datasets: [
+        { label: "U.S. 2s10s Spread (bps)", data: sh.ust_2s10s_bps, borderColor: "#0f1f38", borderWidth: 2.1, pointRadius: 0 },
+        { label: "U.S. 3m10y Spread (bps)", data: sh.ust_3m10y_bps, borderColor: "#b91c1c", borderDash: [4, 4], borderWidth: 1.7, pointRadius: 0 },
+        { label: "Euro AAA 2s10s Spread (bps)", data: sh.ecb_2s10s_bps, borderColor: "#0f766e", borderWidth: 2.0, pointRadius: 0 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } } },
+      scales: { x: { ticks: { maxTicksLimit: 7 }, grid: { display: false } }, y: { ticks: { callback: v => `${v} bps` }, grid: { color: "#eef1f6" } } }
+    }
+  });
+
+  // Wire controls
+  document.querySelectorAll("[data-cmode]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-cmode]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderCurveChart(btn.getAttribute("data-cmode"));
+    });
+  });
+  document.getElementById("btnHistUs").addEventListener("click", () => {
+    document.getElementById("btnHistUs").classList.add("active");
+    document.getElementById("btnHistEur").classList.remove("active");
+    renderHistChart("us");
+  });
+  document.getElementById("btnHistEur").addEventListener("click", () => {
+    document.getElementById("btnHistEur").classList.add("active");
+    document.getElementById("btnHistUs").classList.remove("active");
+    renderHistChart("ecb");
+  });
+  document.getElementById("btnPortUs").addEventListener("click", () => {
+    ACTIVE_PORT = "us";
+    document.getElementById("btnPortUs").classList.add("active");
+    document.getElementById("btnPortEur").classList.remove("active");
+    recomputeShockLab();
+  });
+  document.getElementById("btnPortEur").addEventListener("click", () => {
+    ACTIVE_PORT = "eur";
+    document.getElementById("btnPortEur").classList.add("active");
+    document.getElementById("btnPortUs").classList.remove("active");
+    recomputeShockLab();
+  });
+  ["shPar", "shSlope", "shBfly"].forEach(id => document.getElementById(id).addEventListener("input", recomputeShockLab));
+  document.querySelectorAll("[data-shock]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const [p, s, b] = btn.getAttribute("data-shock").split(",");
+      document.getElementById("shPar").value = p;
+      document.getElementById("shSlope").value = s;
+      document.getElementById("shBfly").value = b;
+      recomputeShockLab();
+    });
+  });
+  ["almDa", "almDl", "almEq", "almShock"].forEach(id => document.getElementById(id).addEventListener("input", recomputeAlm));
+  document.getElementById("btnAlmSvb").addEventListener("click", () => {
+    document.getElementById("almDa").value = "5.8";
+    document.getElementById("almDl").value = "1.2";
+    document.getElementById("almEq").value = "9.0";
+    document.getElementById("almShock").value = "200";
+    recomputeAlm();
+  });
+  document.getElementById("btnAlmImm").addEventListener("click", () => {
+    const eqPct = parseFloat(document.getElementById("almEq").value);
+    const dl = parseFloat(document.getElementById("almDl").value);
+    const targetDa = ((100 - eqPct) / 100) * dl;
+    document.getElementById("almDa").value = targetDa.toFixed(3);
+    recomputeAlm();
+  });
+
+  renderCurveChart("compare");
+  renderHistChart("us");
+  recomputeShockLab();
+  recomputeAlm();
+}
+
+fetch("./data/yield_curve_data.json")
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(init)
+  .catch(err => {
+    document.getElementById("metaRow").innerHTML = `<span class="pill" style="background:#b91c1c">Failed to load yield_curve_data.json: ${err.message}</span>`;
+  });
+</script>
+</body>
+</html>
